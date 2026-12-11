@@ -8,6 +8,7 @@
 |---|---|
 | `index.html` | 網頁本體（單一檔案，底圖與資料都已內嵌），直接用瀏覽器開啟即可 |
 | `cameras.csv` / `cameras.json` | 從設計圖萃取的攝影機清單：214 支新設（C001–C214）、8 支留用（E01–E08）、17 台交換器 |
+| `gas/Code.gs`、`gas/設定步驟.md` | Google 試算表紀錄後端（Apps Script）與設定步驟 |
 | `tools/extract.py` | 從 PDF 向量圖形萃取紅點、綠點、箭頭方向與交換器位置 |
 | `tools/template.html`、`tools/build.py` | 網頁原始碼與打包程式（把底圖和資料嵌入 `index.html`） |
 
@@ -22,6 +23,7 @@
 ## 資料儲存
 
 - 直接開啟 HTML 檔時，意見只存在各人自己的瀏覽器（localStorage），要彙整請用「備份 JSON」再「匯入 JSON」。
+- 接上 Google 試算表（GAS）後，所有建議都寫進試算表，網頁每 30 秒同步一次，管理者審核需要密碼。設定方式見 [`gas/設定步驟.md`](gas/設定步驟.md)。
 - 在 Claude 線上版（artifact）開啟時，意見會存在共用資料庫，同仁之間即時同步。
 
 ## 注意
