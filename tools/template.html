@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>116陽明監控系統設計圖意見平台</title>
+<meta name="claude:search" content="互動式校園監視器設計圖，可縮放平面圖、點選每一支攝影機查看位置與交換器，並針對點位留言、建議移動、刪除或新增攝影機。亮色系介面，附原始設計圖對照與意見紀錄表，可匯出 CSV。類似地圖標記加上意見回饋表單的工具。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Outfit:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 明亮、友善的校內協作工具，像貼滿便利貼的施工平面圖
+   IDEA: 設計圖本身就是工作台，紅點、綠點、便利貼式的建議標記直接貼在圖上
+   PICTURE: 可縮放的全校配置圖，佔畫面主體
+   COLOUR and TYPE: 陽光黃標頭、珊瑚紅新設、薄荷綠留用、天空藍新增、橘色移動；Noto Sans TC + Outfit 數字
+   LAYOUT: 標頭統計列，下方左圖右側欄，窄螢幕上下堆疊 */
+:root{color-scheme:light;--bg:#F4F8FF;--card:#fff;--ink:#1D2340;--mute:#5B6480;--line:#E1E7F3;--sun:#FFD23F;--coral:#FF4F5A;--mint:#12C29F;--sky:#2F80ED;--tang:#FF9415;--grey:#8A94A6;--pink:#FF6FB1}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--sky);outline-offset:2px}
+.num{font-family:Outfit,"Noto Sans TC",sans-serif;font-variant-numeric:tabular-nums}
+header{background:var(--sun);padding:18px max(3vw,14px) 16px;display:flex;flex-wrap:wrap;gap:14px 28px;align-items:flex-end;justify-content:space-between}
+h1{margin:0;font-size:clamp(22px,3vw,32px);line-height:1.1;font-weight:900;letter-spacing:.01em;text-wrap:balance}
+.sub{margin:4px 0 0;color:#4a4220;font-size:14px}
+.stats{display:flex;flex-wrap:wrap;gap:8px}
+.stat{flex:none;background:#fff;border-radius:14px;padding:6px 14px;display:flex;align-items:baseline;gap:6px;box-shadow:0 2px 0 rgba(29,35,64,.12)}
+.stat b{font-family:Outfit,sans-serif;font-size:24px;font-weight:800;line-height:1.1}
+.stat span{font-size:13px;color:var(--mute)}
+.stat.k1 b{color:var(--coral)}.stat.k2 b{color:var(--mint)}.stat.k3 b{color:var(--sky)}.stat.k4 b{color:var(--tang)}
+.bar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:10px max(3vw,14px);background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20}
+.seg{display:inline-flex;background:var(--bg);border-radius:12px;padding:3px}
+.seg button{border:0;background:none;padding:7px 14px;border-radius:9px;font-weight:600;min-height:36px}
+.seg button.on{background:var(--ink);color:#fff}
+.chk{display:inline-flex;align-items:center;gap:5px;font-size:14px;padding:6px 8px;border-radius:10px;cursor:pointer;user-select:none}
+.chk input{width:17px;height:17px;accent-color:var(--sky)}
+.swt{width:11px;height:11px;border-radius:50%;display:inline-block}
+.btn{border:0;border-radius:12px;padding:8px 14px;font-weight:700;min-height:40px;background:var(--bg)}
+.btn.add{background:var(--sky);color:#fff}
+.btn.add.on{background:var(--tang)}
+.btn.pri{background:var(--coral);color:#fff}
+.btn.sm{min-height:34px;padding:5px 11px;font-size:14px}
+.sp{flex:1}
+main{display:grid;grid-template-columns:minmax(0,1fr) 390px;height:calc(100vh - 150px);min-height:560px}
+#vp{position:relative;overflow:hidden;background:#fff;touch-action:none;cursor:grab;border-right:1px solid var(--line)}
+#vp.drag{cursor:grabbing}#vp.pick{cursor:crosshair}
+.world{position:absolute;left:0;top:0;transform-origin:0 0}
+.world img{display:block;width:100%;height:100%;user-select:none;-webkit-user-drag:none;pointer-events:none}
+#ov{position:absolute;inset:0;opacity:.5;object-fit:fill}
+#cmp{position:absolute;inset:0;pointer-events:none}
+#cut{position:absolute;top:0;bottom:0;width:4px;margin-left:-2px;background:var(--pink);cursor:ew-resize;z-index:6;pointer-events:auto;touch-action:none}
+#cut::after{content:"⇆";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:var(--pink);color:#fff;border-radius:50%;width:36px;height:36px;display:grid;place-items:center;font-weight:700;box-shadow:0 2px 8px rgba(0,0,0,.25)}
+.lab{position:absolute;top:10px;z-index:5;background:rgba(29,35,64,.85);color:#fff;font-size:12px;padding:3px 9px;border-radius:8px;pointer-events:none}
+#mk{position:absolute;inset:0}
+.m{position:absolute;width:0;height:0;transform:scale(var(--inv,1))}
+.m .d{position:absolute;left:-5px;top:-5px;width:10px;height:10px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.25);padding:0;cursor:pointer}
+.m.new .d{background:var(--coral)}.m.keep .d{background:var(--mint)}
+.m .d:hover,.m.sel .d{transform:scale(1.6)}
+.m.sel .d{box-shadow:0 0 0 3px var(--ink)}
+.m .a{position:absolute;left:0;top:-1px;width:15px;height:2px;transform-origin:0 50%;pointer-events:none}
+.m.new .a{background:var(--coral)}.m.keep .a{background:var(--mint)}
+.m .a::after{content:"";position:absolute;right:-3px;top:-3px;border:4px solid transparent;border-left:6px solid;border-left-color:inherit}
+.m.new .a::after{border-left-color:var(--coral)}.m.keep .a::after{border-left-color:var(--mint)}
+.noar .m .a{display:none}
+.m .n{position:absolute;left:4px;top:-15px;background:var(--sky);color:#fff;font:700 10px/16px Outfit,sans-serif;min-width:16px;height:16px;border-radius:8px;text-align:center;padding:0 4px;pointer-events:none}
+.m.del .d{background:var(--grey)}
+.m.del::after{content:"✕";position:absolute;left:-6px;top:-9px;width:12px;text-align:center;font-weight:900;color:#fff;font-size:10px;pointer-events:none}
+.m.sw .d{left:-15px;top:-8px;width:30px;height:16px;border-radius:5px;background:var(--sun);border:1.5px solid #c99a00;font:700 9px/12px Outfit,sans-serif;color:#5a4300;text-align:center}
+.m.sg .d{left:-9px;top:-9px;width:18px;height:18px;border-radius:6px;color:#fff;font:900 13px/14px Outfit,sans-serif;text-align:center}
+.m.sg.add .d{background:var(--sky)}
+.m.sg.move .d{background:#fff;border:2.5px dashed var(--tang);color:var(--tang)}
+.m.sg.rej{opacity:.35}.m.sg.acc .d{box-shadow:0 0 0 3px var(--mint)}
+.m.ghost .d{background:var(--pink);animation:pulse 1s infinite}
+@keyframes pulse{50%{transform:scale(1.5)}}
+@media(prefers-reduced-motion:reduce){.m.ghost .d{animation:none}}
+.zoom{position:absolute;right:12px;bottom:12px;display:flex;flex-direction:column;gap:6px;z-index:7}
+.zoom button{width:44px;height:44px;border-radius:12px;border:0;background:#fff;box-shadow:0 2px 8px rgba(29,35,64,.2);font:800 20px Outfit,sans-serif}
+.hint{position:absolute;left:12px;bottom:12px;z-index:7;background:var(--tang);color:#fff;font-weight:700;padding:8px 12px;border-radius:12px;display:none;max-width:calc(100% - 90px)}
+.pick .hint{display:block}
+aside{display:flex;flex-direction:column;background:#fff;overflow:hidden}
+.tabs{display:flex;border-bottom:1px solid var(--line)}
+.tabs button{flex:1;border:0;background:none;padding:12px 6px;font-weight:700;color:var(--mute);border-bottom:3px solid transparent;min-height:46px}
+.tabs button.on{color:var(--ink);border-bottom-color:var(--coral)}
+.pane{flex:1;overflow:auto;padding:16px;display:none}
+.pane.on{display:block}
+h2{font-size:22px;margin:0 0 4px;line-height:1.2}
+h3{font-size:15px;margin:18px 0 8px}
+.tag{display:inline-block;font-size:12px;font-weight:700;padding:2px 9px;border-radius:999px;color:#fff;white-space:nowrap}
+.t-new{background:var(--coral)}.t-keep{background:var(--mint)}.t-comment{background:#7B8CFF}.t-move{background:var(--tang)}.t-delete{background:var(--grey)}.t-add{background:var(--sky)}
+.t-pending{background:#FFE9A8;color:#6b5200}.t-accepted{background:#C9F5E9;color:#0a6b55}.t-rejected{background:#EEF0F4;color:#5b6480}
+dl{display:grid;grid-template-columns:6em 1fr;gap:4px 10px;margin:10px 0;font-size:14px}
+dt{color:var(--mute)}dd{margin:0}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0}
+.acts button{border:2px solid var(--line);background:#fff;border-radius:12px;padding:9px;font-weight:700;min-height:44px;text-align:left}
+.acts button.on{border-color:var(--ink);background:var(--bg)}
+.acts button i{font-style:normal;display:inline-block;width:20px}
+form{display:grid;gap:10px;background:var(--bg);padding:12px;border-radius:14px}
+label.f{display:grid;gap:3px;font-size:13px;color:var(--mute);font-weight:600}
+input[type=text],input[type=search],select,textarea{width:100%;border:1.5px solid var(--line);border-radius:10px;padding:8px 10px;font-size:16px;background:#fff;min-height:42px}
+textarea{min-height:84px;resize:vertical}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.card{border:1.5px solid var(--line);border-radius:14px;padding:10px 12px;margin:0 0 10px;background:#fff}
+.card.click{cursor:pointer}.card.click:hover{border-color:var(--sky)}
+.card p{margin:6px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.meta{font-size:12px;color:var(--mute)}
+.reply{background:#EFFAF6;border-radius:10px;padding:6px 10px;font-size:13px;margin-top:6px}
+.adm{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;align-items:center}
+.adm select,.adm input{min-height:36px;font-size:14px;padding:4px 8px;width:auto;flex:1}
+.empty{color:var(--mute);text-align:center;padding:28px 10px}
+.flt{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.flt input{grid-column:1/-1}
+.li{display:grid;grid-template-columns:4.2em 1fr auto;gap:8px;align-items:center;padding:8px 6px;border-bottom:1px solid var(--line);cursor:pointer;width:100%;background:none;border-left:0;border-right:0;border-top:0;text-align:left;min-height:44px}
+.li:hover{background:var(--bg)}
+.li b{font-family:Outfit,sans-serif}
+.note{font-size:12px;color:var(--mute);margin:8px 0}
+footer{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px max(3vw,14px);border-top:1px solid var(--line);background:#fff;font-size:13px;color:var(--mute)}
+#mode{font-weight:700;color:var(--ink)}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 18px;border-radius:12px;z-index:50;opacity:0;transition:opacity .2s;pointer-events:none;font-weight:600}
+.toast.on{opacity:1}
+#ovctl{display:none;align-items:center;gap:6px;font-size:13px}
+#ovctl.on{display:inline-flex}
+@media(max-width:900px){main{grid-template-columns:1fr;height:auto}#vp{height:62vh;border-right:0;border-bottom:1px solid var(--line)}aside{min-height:420px}.pane{max-height:none}.bar{position:static}}
+@media(max-width:600px){.stat b{font-size:20px}.bar .chk{padding:4px}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>116 陽明監控系統設計圖・意見平台</h1>
+    <p class="sub">第 1 版設計圖｜點選圖上的攝影機留言，或提出移動、刪除、新增點位的建議</p>
+  </div>
+  <div class="stats">
+    <div class="stat k1"><b class="num">214</b><span>新設（紅點）</span></div>
+    <div class="stat k2"><b class="num">8</b><span>留用（綠點）</span></div>
+    <div class="stat"><b class="num">10</b><span>預留設備組</span></div>
+    <div class="stat"><b class="num">17</b><span>交換器</span></div>
+    <div class="stat k3"><b class="num" id="stN">0</b><span>則建議</span></div>
+    <div class="stat k4"><b class="num" id="stP">0</b><span>待審</span></div>
+  </div>
+</header>
+<div class="bar">
+  <div class="seg" role="group" aria-label="圖面">
+    <button data-v="map" class="on">互動圖</button><button data-v="orig">原始設計圖</button><button data-v="cmp">左右對照</button>
+  </div>
+  <label class="chk"><input type="checkbox" id="lNew" checked><span class="swt" style="background:var(--coral)"></span>新設</label>
+  <label class="chk"><input type="checkbox" id="lKeep" checked><span class="swt" style="background:var(--mint)"></span>留用</label>
+  <label class="chk"><input type="checkbox" id="lSw"><span class="swt" style="background:var(--sun);border-radius:3px"></span>交換器</label>
+  <label class="chk"><input type="checkbox" id="lAr" checked>拍攝方向</label>
+  <label class="chk"><input type="checkbox" id="lSg" checked><span class="swt" style="background:var(--sky);border-radius:3px"></span>建議標記</label>
+  <span class="sp"></span>
+  <button class="btn add" id="bAdd">＋ 建議新增點位</button>
+</div>
+<main>
+  <div id="vp">
+    <div class="world" id="w"><img id="base" alt="陽明校園配置底圖"><img id="orig" alt="原始設計圖" style="display:none;position:absolute;inset:0"><img id="ov" alt="" style="display:none"><div id="mk"></div></div>
+    <div id="cmp" style="display:none"><div class="world" id="w2"><img id="orig2" alt="原始設計圖（對照）"></div></div>
+    <div id="cut" style="display:none"></div>
+    <div class="lab" id="labL" style="left:10px;display:none">互動圖</div>
+    <div class="lab" id="labR" style="right:66px;display:none">原始設計圖</div>
+    <div class="hint" id="hint">在圖上點一下要建議的位置（按 Esc 取消）</div>
+    <div class="zoom"><button id="zIn" aria-label="放大">＋</button><button id="zOut" aria-label="縮小">－</button><button id="zFit" aria-label="全圖" style="font-size:14px">全圖</button></div>
+  </div>
+  <aside>
+    <div class="tabs" role="tablist"><button data-t="pD" class="on">點位詳情</button><button data-t="pC">攝影機清單</button><button data-t="pR">意見紀錄</button></div>
+    <div class="pane on" id="pD"></div>
+    <div class="pane" id="pC">
+      <div class="flt">
+        <input type="search" id="cQ" placeholder="搜尋編號或區域，例如 C015、悅聞樓">
+        <select id="cZ"><option value="">全部區域</option></select>
+        <select id="cT"><option value="">新設＋留用</option><option value="new">只看新設</option><option value="keep">只看留用</option><option value="has">有建議的</option></select>
+      </div>
+      <div id="cList"></div>
+    </div>
+    <div class="pane" id="pR">
+      <div class="flt">
+        <input type="search" id="rQ" placeholder="搜尋內容、處室、姓名或編號">
+        <select id="rT"><option value="">全部類型</option><option value="comment">意見</option><option value="move">建議移動</option><option value="delete">建議刪除</option><option value="add">建議新增</option></select>
+        <select id="rS"><option value="">全部狀態</option><option value="pending">待審</option><option value="accepted">採納</option><option value="rejected">不採納</option></select>
+      </div>
+      <div class="adm" style="margin:0 0 10px">
+        <button class="btn sm" id="bCsv">匯出 CSV</button><button class="btn sm" id="bCopy">複製 CSV</button><button class="btn sm" id="bJson">備份 JSON</button>
+        <label class="btn sm" style="display:inline-flex;align-items:center">匯入 JSON<input type="file" id="fJson" accept=".json,application/json" hidden></label>
+      </div>
+      <label class="chk" style="padding-left:0"><input type="checkbox" id="admin">管理者模式（審核、回覆、刪除）</label>
+      <div id="rList"></div>
+    </div>
+  </aside>
+</main>
+<footer>
+  <span>資料儲存：<span id="mode">本機瀏覽器</span></span>
+  <span class="sp"></span>
+  <a href="https://www.google.com/maps/search/?api=1&query=%E8%87%BA%E5%8C%97%E5%B8%82%E7%AB%8B%E9%99%BD%E6%98%8E%E9%AB%98%E7%B4%9A%E4%B8%AD%E5%AD%B8" target="_blank" rel="noopener">在 Google 地圖看校園實景</a>
+  <label class="btn sm" style="display:inline-flex;align-items:center">疊加校園地圖圖片<input type="file" id="fOv" accept="image/*" hidden></label>
+  <span id="ovctl">透明度 <input type="range" id="ovA" min="0" max="100" value="50"> <button class="btn sm" id="ovX">移除</button></span>
+</footer>
+<div class="toast" id="toast"></div>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+{
+const D=JSON.parse(document.getElementById('data').textContent);
+const W=__W__,H=__H__;
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const TYPE={comment:'意見',move:'建議移動',delete:'建議刪除',add:'建議新增'};
+const STAT={pending:'待審',accepted:'採納',rejected:'不採納'};
+const DEPTS=['校長室','秘書室','教務處','學務處','總務處','輔導室','圖書館','人事室','會計室','校安中心','教官室','國中部','設備組','資訊組','其他'];
+const FLOORS=['','B1','1F','2F','3F','4F','5F','屋頂','戶外','不確定'];
+const cams=D.cams,sws=D.switches,camById=Object.fromEntries(cams.map(c=>[c.id,c])),swByKey=Object.fromEntries(sws.map(s=>[s.key,s]));
+const baseZone=z=>z.replace(/周邊$/,'');
+const dirTxt=a=>{const n=['右','右下','下','左下','左','左上','上','右上'];return n[((Math.round(a/45)%8)+8)%8]};
+const LS=k=>{try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}};
+const LSset=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>e.classList.remove('on'),2200)};
+document.getElementById('base').src=D.base;document.getElementById('orig').src=D.orig;document.getElementById('orig2').src=D.orig;
+// ---------- storage ----------
+let items=new Map(),mode='local',db=null;
+const LKEY='ym116-suggestions-v1';
+(LS(LKEY)||[]).forEach(s=>items.set(s.id,s));
+async function save(s){
+  s.updated=Date.now();items.set(s.id,s);
+  if(mode==='shared'){try{await db.collection('suggestions').doc(s.id).set(s)}catch(e){toast(e&&e.code==='invalid_argument'?'您沒有寫入權限，請向管理者索取「可參與」權限':'儲存失敗，請稍後再試')}}
+  else LSset(LKEY,[...items.values()]);
+  renderAll();
+}
+async function remove(id){
+  items.delete(id);
+  if(mode==='shared'){try{await db.collection('suggestions').doc(id).delete()}catch(e){toast('刪除失敗')}}
+  else LSset(LKEY,[...items.values()]);
+  renderAll();
+}
+(async()=>{
+  if(!window.claude||typeof window.claude.use!=='function')return;
+  try{db=await window.claude.use('db')}catch(e){db=null}
+  if(!db)return;
+  mode='shared';$('#mode').textContent='線上共用（同仁即時同步）・連線中…';
+  const t=setTimeout(()=>{$('#mode').textContent='線上共用・暫時連不上，資料可能不是最新'},10000);
+  db.collection('suggestions').onSnapshot(snap=>{
+    if(!snap.metadata.fromCache){clearTimeout(t);$('#mode').textContent='線上共用（同仁即時同步）'}
+    items=new Map(snap.docs.map(d=>[d.id,{...d.data(),id:d.id}]));renderAll();
+  },e=>{clearTimeout(t);$('#mode').textContent='線上共用・連線中斷，請重新整理'});
+})();
+const list=()=>[...items.values()].sort((a,b)=>(b.ts||0)-(a.ts||0));
+const forCam=id=>list().filter(s=>s.cam===id);
+// ---------- view / transform ----------
+const vp=$('#vp'),w=$('#w'),w2=$('#w2'),mk=$('#mk');
+w.style.width=w2.style.width=W+'px';w.style.height=w2.style.height=H+'px';
+let k=1,tx=0,ty=0,view='map',cut=.5;
+function apply(){
+  const t=`translate(${tx}px,${ty}px) scale(${k})`;w.style.transform=w2.style.transform=t;
+  w.style.setProperty('--inv',Math.max(1/k,.6));
+  if(view==='cmp'){const r=vp.clientWidth;$('#cmp').style.clipPath=`inset(0 0 0 ${cut*r}px)`;$('#cut').style.left=cut*r+'px'}
+}
+function fit(){const r=vp.getBoundingClientRect();k=Math.min(r.width/W,r.height/H)*.98;tx=(r.width-W*k)/2;ty=(r.height-H*k)/2;apply()}
+function zoomAt(f,cx,cy){const nk=Math.min(Math.max(k*f,.15),5);tx=cx-(cx-tx)*nk/k;ty=cy-(cy-ty)*nk/k;k=nk;apply()}
+function center(x,y,minK){const r=vp.getBoundingClientRect();if(minK&&k<minK)k=minK;tx=r.width/2-x*W*k;ty=r.height/2-y*H*k;apply()}
+vp.addEventListener('wheel',e=>{e.preventDefault();const r=vp.getBoundingClientRect();zoomAt(e.deltaY<0?1.15:1/1.15,e.clientX-r.left,e.clientY-r.top)},{passive:false});
+const ptr=new Map();let moved=0,pinch=null;
+vp.addEventListener('pointerdown',e=>{if(e.target.id==='cut'||e.target.closest('.zoom'))return;ptr.set(e.pointerId,{x:e.clientX,y:e.clientY});moved=0;if(ptr.size===2){const[a,b]=[...ptr.values()];pinch=Math.hypot(a.x-b.x,a.y-b.y)}vp.setPointerCapture(e.pointerId)});
+vp.addEventListener('pointermove',e=>{const p=ptr.get(e.pointerId);if(!p)return;
+  if(ptr.size===2&&pinch){p.x=e.clientX;p.y=e.clientY;const[a,b]=[...ptr.values()];const d=Math.hypot(a.x-b.x,a.y-b.y),r=vp.getBoundingClientRect();zoomAt(d/pinch,(a.x+b.x)/2-r.left,(a.y+b.y)/2-r.top);pinch=d;moved=99;return}
+  const dx=e.clientX-p.x,dy=e.clientY-p.y;moved+=Math.abs(dx)+Math.abs(dy);if(moved>4){vp.classList.add('drag');tx+=dx;ty+=dy;apply()}p.x=e.clientX;p.y=e.clientY});
+const up=e=>{if(!ptr.has(e.pointerId))return;ptr.delete(e.pointerId);if(ptr.size<2)pinch=null;vp.classList.remove('drag');
+  if(e.type==='pointerup'&&moved<=4&&ptr.size===0){const r=vp.getBoundingClientRect(),x=(e.clientX-r.left-tx)/k/W,y=(e.clientY-r.top-ty)/k/H;
+    const el=document.elementFromPoint(e.clientX,e.clientY),m=el&&el.closest('.m');
+    if(pick){if(x>=0&&x<=1&&y>=0&&y<=1)pickDone(x,y)}else if(m)hitMarker(m.dataset.id,m.dataset.k)}};
+vp.addEventListener('pointerup',up);vp.addEventListener('pointercancel',up);
+$('#zIn').onclick=()=>zoomAt(1.4,vp.clientWidth/2,vp.clientHeight/2);
+$('#zOut').onclick=()=>zoomAt(1/1.4,vp.clientWidth/2,vp.clientHeight/2);
+$('#zFit').onclick=fit;
+const cutEl=$('#cut');cutEl.addEventListener('pointerdown',e=>{cutEl.setPointerCapture(e.pointerId);cutEl.dragging=1;e.stopPropagation()});
+cutEl.addEventListener('pointermove',e=>{if(!cutEl.dragging)return;const r=vp.getBoundingClientRect();cut=Math.min(Math.max((e.clientX-r.left)/r.width,.02),.98);apply()});
+cutEl.addEventListener('pointerup',()=>cutEl.dragging=0);
+$$('.seg button').forEach(b=>b.onclick=()=>{view=b.dataset.v;$$('.seg button').forEach(x=>x.classList.toggle('on',x===b));
+  $('#orig').style.display=view==='orig'?'block':'none';$('#mk').style.display=view==='orig'?'none':'block';
+  const c=view==='cmp';$('#cmp').style.display=$('#cut').style.display=$('#labL').style.display=$('#labR').style.display=c?'block':'none';apply()});
+new ResizeObserver(()=>apply()).observe(vp);
+// ---------- markers ----------
+let sel=null,pick=null,ghost=null;
+function markers(){
+  const show={new:$('#lNew').checked,keep:$('#lKeep').checked};
+  mk.classList.toggle('noar',!$('#lAr').checked);
+  const cnt={},del=new Set();
+  list().forEach(s=>{if(s.cam){cnt[s.cam]=(cnt[s.cam]||0)+1;if(s.type==='delete'&&s.status!=='rejected')del.add(s.cam)}});
+  let h='';
+  for(const c of cams){if(!show[c.t])continue;
+    h+=`<div class="m ${c.t}${del.has(c.id)?' del':''}${sel===c.id?' sel':''}" data-id="${c.id}" data-k="cam" style="left:${c.x*100}%;top:${c.y*100}%">${c.dir.map(a=>`<i class="a" style="transform:rotate(${a}deg)"></i>`).join('')}<button class="d" aria-label="${c.id}" title="${c.id} ${esc(c.zone)}"></button>${cnt[c.id]?`<span class="n">${cnt[c.id]}</span>`:''}</div>`}
+  if($('#lSw').checked)for(const s of sws)h+=`<div class="m sw${sel===s.key?' sel':''}" data-id="${s.key}" data-k="sw" style="left:${s.x*100}%;top:${s.y*100}%"><button class="d" title="交換器 ${esc(s.id)}">${esc(s.id)}</button></div>`;
+  if($('#lSg').checked)for(const s of list()){if(!(s.type==='add'||s.type==='move')||typeof s.x!=='number')continue;
+    h+=`<div class="m sg ${s.type}${s.status==='rejected'?' rej':''}${s.status==='accepted'?' acc':''}${sel===s.id?' sel':''}" data-id="${esc(s.id)}" data-k="sg" style="left:${s.x*100}%;top:${s.y*100}%"><button class="d" title="${TYPE[s.type]}">${s.type==='add'?'+':'→'}</button></div>`}
+  if(ghost)h+=`<div class="m ghost" style="left:${ghost.x*100}%;top:${ghost.y*100}%"><span class="d"></span></div>`;
+  mk.innerHTML=h;
+}
+['#lNew','#lKeep','#lSw','#lAr','#lSg'].forEach(s=>$(s).onchange=markers);
+function hitMarker(id,kind){if(kind==='cam')showCam(id);else if(kind==='sw')showSw(id);else if(kind==='sg')showSg(id)}
+// ---------- detail pane ----------
+const pD=$('#pD');let act=null;
+function tab(t){$$('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));$$('.pane').forEach(p=>p.classList.toggle('on',p.id===t))}
+$$('.tabs button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
+function intro(){pD.innerHTML=`<h2>怎麼使用</h2>
+<p>1. 在左邊圖上<b>滾輪或雙指縮放</b>、拖曳移動。</p>
+<p>2. 點一下<b style="color:var(--coral)">紅點（新設）</b>或<b style="color:var(--mint)">綠點（留用）</b>，可以留言、建議移動或刪除。</p>
+<p>3. 想在沒有點的地方加攝影機，按上方<b style="color:var(--sky)">＋ 建議新增點位</b>，再點圖上的位置。</p>
+<p>4. 所有建議都會列在「意見紀錄」，管理者可以審核、回覆並匯出給廠商。</p>
+<p>5. 「左右對照」可以拖曳粉紅色分隔線，比較互動圖和原始設計圖。</p>
+<p class="note">編號 C001–C214 是本平台依區域自動編的（原圖沒有攝影機編號）；區域與所屬交換器為依位置推估，請以實際施工圖為準。留言會顯示您填寫的處室與姓名。</p>`}
+function sgCards(arr){if(!arr.length)return'<p class="empty">還沒有建議，歡迎第一個留言。</p>';return arr.map(card).join('')}
+function card(s){const adm=$('#admin').checked;const where=s.cam?`${esc(s.cam)}・${esc(camById[s.cam]?.zone||'')}`:'新點位';
+  return `<div class="card click" data-sg="${esc(s.id)}"><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><span class="tag t-${s.type}">${TYPE[s.type]||''}</span><span class="tag t-${s.status||'pending'}">${STAT[s.status||'pending']}</span><b class="num" style="font-size:14px">${where}</b>${s.floor?`<span class="meta">${esc(s.floor)}</span>`:''}</div>
+  <p>${esc(s.text)}</p><div class="meta">${esc(s.dept)}・${esc(s.name)}・${new Date(s.ts).toLocaleString('zh-TW',{hour12:false})}</div>
+  ${s.reply?`<div class="reply">回覆：${esc(s.reply)}</div>`:''}
+  ${adm?`<div class="adm" data-adm="${esc(s.id)}"><select data-f="status">${Object.entries(STAT).map(([v,l])=>`<option value="${v}"${(s.status||'pending')===v?' selected':''}>${l}</option>`).join('')}</select><input type="text" data-f="reply" placeholder="回覆" value="${esc(s.reply||'')}"><button class="btn sm" data-f="save">儲存</button><button class="btn sm" data-f="del" style="color:var(--coral)">刪除</button></div>`:''}</div>`}
+document.addEventListener('click',e=>{
+  const a=e.target.closest('[data-adm]');
+  if(a){const s=items.get(a.dataset.adm),f=e.target.dataset.f;if(!s)return;
+    if(f==='save'){save({...s,status:a.querySelector('[data-f=status]').value,reply:a.querySelector('[data-f=reply]').value.trim()});toast('已更新')}
+    if(f==='del'){if(e.target.dataset.sure){remove(s.id);toast('已刪除')}else{e.target.dataset.sure=1;e.target.textContent='確定刪除？'}}
+    return}
+  const c=e.target.closest('[data-sg]');if(c){const s=items.get(c.dataset.sg);if(s)focusSg(s)}
+});
+function focusSg(s){if(typeof s.x==='number')center(s.x,s.y,1);else if(s.cam&&camById[s.cam]){const c=camById[s.cam];center(c.x,c.y,1)}
+  if(s.cam)showCam(s.cam);else showSg(s.id)}
+function showCam(id){const c=camById[id];if(!c)return;sel=id;act=null;cancelPick();tab('pD');
+  const sw=swByKey[c.sw];
+  pD.innerHTML=`<div style="display:flex;gap:8px;align-items:center"><h2 class="num">${c.id}</h2><span class="tag t-${c.t}">${c.t==='new'?'本次新設':'既有留用'}</span></div>
+  <dl><dt>區域</dt><dd>${esc(c.zone)}</dd><dt>拍攝方向</dt><dd>${c.dir.length?c.dir.map(a=>'朝圖面'+dirTxt(a)).join('、'):'圖上未標示'}</dd><dt>推估交換器</dt><dd>${sw?esc(sw.id.includes('?')?sw.id.replace('?','？')+'（原圖標號不完整）':sw.id):'—'}</dd></dl>
+  <div class="acts"><button data-a="comment"><i>✎</i>留言意見</button><button data-a="move"><i>↔</i>建議移動</button><button data-a="delete"><i>✕</i>建議刪除</button><button data-a="loc"><i>◎</i>置中顯示</button></div>
+  <div id="fm"></div><h3>這支攝影機的建議（${forCam(id).length}）</h3><div>${sgCards(forCam(id))}</div>`;
+  pD.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{const a=b.dataset.a;if(a==='loc'){center(c.x,c.y,1);return}
+    pD.querySelectorAll('[data-a]').forEach(x=>x.classList.toggle('on',x===b));act=a;
+    if(a==='move'){startPick({type:'move',cam:id});$('#fm').innerHTML='<p class="note" style="color:var(--tang);font-weight:700">請在圖上點選建議的新位置。</p>'}else{cancelPick();form({type:a,cam:id})}});
+  markers();
+}
+function showSw(key){const s=swByKey[key];sel=key;tab('pD');const n=cams.filter(c=>c.sw===key);
+  pD.innerHTML=`<h2>交換器 ${esc(s.id.replace('?','？'))}</h2><dl><dt>規格</dt><dd>${s.ports-2}+2 埠 POE（依標號推估）</dd><dt>位置</dt><dd>${esc(s.zone)}</dd><dt>鄰近攝影機</dt><dd>${n.length} 支（推估）</dd></dl>${s.id.includes('?')?'<p class="note">原圖此交換器標號只寫到「'+esc(s.id.replace('?',''))+'」，建議請廠商補上。</p>':''}<h3>鄰近攝影機</h3>${n.map(c=>`<button class="li" data-cam="${c.id}"><b>${c.id}</b><span>${esc(c.zone)}</span><span class="tag t-${c.t}">${c.t==='new'?'新設':'留用'}</span></button>`).join('')}`;markers()}
+function showSg(id){const s=items.get(id);if(!s)return;sel=id;tab('pD');pD.innerHTML=`<h2>${TYPE[s.type]}</h2>${s.cam?`<p>針對 <b>${esc(s.cam)}</b></p>`:''}${card(s)}`;markers()}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-cam]');if(b){const c=camById[b.dataset.cam];if(c){center(c.x,c.y,1.2);showCam(c.id)}}});
+function form(o){
+  const me=LS('ym116-me')||{};
+  const tip={comment:'例如：這個角度會被柱子擋住、建議改用廣角…',move:'說明為什麼要移到這個位置',delete:'說明為什麼這支不需要',add:'說明想新增的原因，例如：這個出入口沒有拍到'}[o.type];
+  const host=o.type==='add'?pD:$('#fm');
+  const h=`<form id="sf"><b>${TYPE[o.type]}${o.cam?'・'+esc(o.cam):''}</b>
+  <div class="row2"><label class="f">處室<select name="dept" required>${DEPTS.map(d=>`<option${me.dept===d?' selected':''}>${d}</option>`).join('')}</select></label>
+  <label class="f">姓名<input type="text" name="name" required maxlength="20" value="${esc(me.name||'')}"></label></div>
+  <label class="f">樓層<select name="floor">${FLOORS.map(f=>`<option value="${f}">${f||'（不指定）'}</option>`).join('')}</select></label>
+  <label class="f">說明<textarea name="text" required maxlength="600" placeholder="${tip}"></textarea></label>
+  <div style="display:flex;gap:8px"><button class="btn pri" type="submit">送出建議</button><button class="btn" type="button" id="fc">取消</button></div></form>`;
+  if(o.type==='add')pD.innerHTML=`<h2>建議新增點位</h2><p class="note">粉紅色閃爍的點就是您選的位置。</p>`+h;else host.innerHTML=h;
+  const f=$('#sf');f.querySelector('textarea').focus();
+  $('#fc').onclick=()=>{ghost=null;if(o.cam)showCam(o.cam);else intro();markers()};
+  f.onsubmit=e=>{e.preventDefault();const v=Object.fromEntries(new FormData(f));if(!v.text.trim()||!v.name.trim())return;
+    LSset('ym116-me',{dept:v.dept,name:v.name.trim()});
+    const s={id:'s'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),type:o.type,cam:o.cam||null,dept:v.dept,name:v.name.trim(),floor:v.floor,text:v.text.trim(),status:'pending',reply:'',ts:Date.now()};
+    if(typeof o.x==='number'){s.x=+o.x.toFixed(5);s.y=+o.y.toFixed(5)}
+    ghost=null;save(s);toast('已送出，謝謝您的建議！');if(o.cam)showCam(o.cam);else showSg(s.id)};
+}
+function startPick(o){pick=o;vp.classList.add('pick');$('#bAdd').classList.toggle('on',o.type==='add');$('#bAdd').textContent=o.type==='add'?'取消新增':'＋ 建議新增點位'}
+function cancelPick(){pick=null;vp.classList.remove('pick');$('#bAdd').classList.remove('on');$('#bAdd').textContent='＋ 建議新增點位'}
+function pickDone(x,y){const o={...pick,x,y};cancelPick();ghost={x,y};markers();if(o.type==='add'){sel=null;tab('pD')}form(o)}
+$('#bAdd').onclick=()=>{if(pick&&pick.type==='add'){cancelPick();return}sel=null;ghost=null;startPick({type:'add'});tab('pD');pD.innerHTML='<h2>建議新增點位</h2><p>請在左邊圖上點一下要新增攝影機的位置。</p>';markers()};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&pick){const c=pick.cam;cancelPick();ghost=null;if(c)showCam(c);else intro();markers()}});
+// ---------- lists ----------
+const zones=[...new Set(cams.map(c=>baseZone(c.zone)))];
+$('#cZ').innerHTML+=zones.map(z=>`<option>${esc(z)}</option>`).join('');
+function camList(){const q=$('#cQ').value.trim().toLowerCase(),z=$('#cZ').value,t=$('#cT').value;const cnt={};list().forEach(s=>{if(s.cam)cnt[s.cam]=(cnt[s.cam]||0)+1});
+  const r=cams.filter(c=>(!z||baseZone(c.zone)===z)&&(!t||(t==='has'?cnt[c.id]:c.t===t))&&(!q||(c.id+c.zone).toLowerCase().includes(q)));
+  $('#cList').innerHTML=`<p class="note">共 ${r.length} 支</p>`+r.map(c=>`<button class="li" data-cam="${c.id}"><b>${c.id}</b><span>${esc(c.zone)}</span><span>${cnt[c.id]?`<span class="tag t-add">${cnt[c.id]} 則</span> `:''}<span class="tag t-${c.t}">${c.t==='new'?'新設':'留用'}</span></span></button>`).join('')}
+['#cQ','#cZ','#cT'].forEach(s=>$(s).oninput=camList);
+function recList(){const q=$('#rQ').value.trim().toLowerCase(),t=$('#rT').value,st=$('#rS').value;
+  const r=list().filter(s=>(!t||s.type===t)&&(!st||(s.status||'pending')===st)&&(!q||[s.text,s.dept,s.name,s.cam,s.reply].join(' ').toLowerCase().includes(q)));
+  $('#rList').innerHTML=r.length?r.map(card).join(''):'<p class="empty">目前沒有符合的紀錄。</p>'}
+['#rQ','#rT','#rS'].forEach(s=>$(s).oninput=recList);$('#admin').onchange=()=>{recList();if(sel&&camById[sel])showCam(sel)};
+function renderAll(){const a=list();$('#stN').textContent=a.length;$('#stP').textContent=a.filter(s=>(s.status||'pending')==='pending').length;markers();camList();recList();
+  if(sel&&camById[sel]&&!pick&&!document.getElementById('sf'))showCam(sel)}
+// ---------- export / import ----------
+function csv(){const head=['編號','類型','狀態','攝影機','區域','新位置X','新位置Y','樓層','處室','姓名','說明','回覆','時間'];
+  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+  return '﻿'+[head.map(q).join(','),...list().map(s=>[s.id,TYPE[s.type],STAT[s.status||'pending'],s.cam||'',s.cam?camById[s.cam]?.zone:'',s.x??'',s.y??'',s.floor,s.dept,s.name,s.text,s.reply,new Date(s.ts).toLocaleString('zh-TW',{hour12:false})].map(q).join(','))].join('\r\n')}
+async function dl(name,text,type){try{const dn=window.claude&&typeof window.claude.use==='function'?await window.claude.use('downloads'):null;if(dn){await dn.save({filename:name,data:text});toast('已下載 '+name);return}}catch(e){toast('下載被取消或無法下載，可改用「複製 CSV」');return}try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();a.remove();toast('已下載 '+name+'（若沒有反應請改用「複製 CSV」）')}catch(e){toast('無法下載，請改用複製')}}
+$('#bCsv').onclick=()=>dl('監視器意見紀錄.csv',csv(),'text/csv');
+$('#bCopy').onclick=async()=>{try{await navigator.clipboard.writeText(csv().slice(1));toast('已複製，可直接貼到 Excel')}catch(e){toast('瀏覽器不允許複製')}};
+$('#bJson').onclick=()=>dl('監視器意見備份.json',JSON.stringify(list(),null,1),'application/json');
+$('#fJson').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const arr=JSON.parse(await f.text());let n=0;
+  for(const s of arr){if(!s||typeof s.id!=='string'||!TYPE[s.type])continue;const o=items.get(s.id);if(o&&(o.updated||0)>=(s.updated||0))continue;
+    await save({id:s.id,type:s.type,cam:s.cam&&camById[s.cam]?s.cam:null,dept:String(s.dept||''),name:String(s.name||''),floor:String(s.floor||''),text:String(s.text||''),status:STAT[s.status]?s.status:'pending',reply:String(s.reply||''),ts:+s.ts||Date.now(),...(typeof s.x==='number'?{x:s.x,y:s.y}:{})});n++}
+  toast('已匯入 '+n+' 筆')}catch(err){toast('檔案格式不正確')}e.target.value=''};
+$('#fOv').onchange=e=>{const f=e.target.files[0];if(!f)return;const o=$('#ov');o.src=URL.createObjectURL(f);o.style.display='block';$('#ovctl').classList.add('on');e.target.value=''};
+$('#ovA').oninput=e=>$('#ov').style.opacity=e.target.value/100;
+$('#ovX').onclick=()=>{$('#ov').style.display='none';$('#ovctl').classList.remove('on')};
+intro();renderAll();fit();
+}
+</script>
+</body>
+</html>
